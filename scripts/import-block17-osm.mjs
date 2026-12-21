@@ -6,35 +6,72 @@ const SHORT_PLUS_CODE = 'W46C+W46';
 const REFERENCE = { lat: 24.9093, lon: 67.11973 };
 const OUTPUT = resolve('public/data/block17.geojson');
 const ENDPOINTS = [
-  'https://overpass-api.de/api/interpreter',
-  'https://overpass.kumi.systems/api/interpreter'
+  'https://overpass.private.coffee/api/interpreter',
+  'https://lz4.overpass-api.de/api/interpreter',
+  'https://z.overpass-api.de/api/interpreter',
+  'https://overpass-api.de/api/interpreter'
 ];
+
+const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 async function queryOverpass(query, label) {
   let lastError;
+  let attempt = 0;
+
   for (const endpoint of ENDPOINTS) {
-    try {
-      console.log(`Fetching ${label} from ${endpoint}...`);
-      const response = await fetch(endpoint, {
-        method: 'POST',
-        headers: {
-          'content-type': 'application/x-www-form-urlencoded;charset=UTF-8',
-          'user-agent': 'GTA-Pakistan-Block17/0.1 (educational game map importer)'
-        },
-        body: new URLSearchParams({ data: query }),
-        signal: AbortSignal.timeout(120000)
-      });
-      const body = await response.text();
-      if (!response.ok) throw new Error(`HTTP ${response.status}: ${body.slice(0, 300)}`);
-      const json = JSON.parse(body);
-      if (!Array.isArray(json.elements)) throw new Error('Overpass response did not contain elements.');
-      return json.elements;
-    } catch (error) {
-      lastError = error;
-      console.warn(`Could not use ${endpoint}: ${error.message}`);
+    for (let endpointAttempt = 1; endpointAttempt <= 2; endpointAttempt++) {
+      try {
+        console.log(`Fetching ${label} from ${endpoint} (attempt ${endpointAttempt}/2)...`);
+        const response = await fetch(endpoint, {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/x-www-form-urlencoded;charset=UTF-8',
+            'user-agent': 'GTA-Pakistan-Block17/0.1 (educational game map importer)'
+          },
+          body: new URLSearchParams({ data: query }),
+          signal: AbortSignal.timeout(120000)
+        });
+        const body = await response.text();
+        const trimmed = body.trim();
+
+        if (!response.ok) {
+          const error = new Error(`HTTP ${response.status}: ${trimmed.slice(0, 240)}`);
+          error.retryAfter = response.headers.get('retry-after');
+          throw error;
+        }
+        if (trimmed.startsWith('<') || trimmed.startsWith('<!DOCTYPE')) {
+          const error = new Error(`Server returned HTML/XML instead of JSON (likely busy or proxy error): ${trimmed.slice(0, 180)}`);
+          error.retryAfter = response.headers.get('retry-after');
+          throw error;
+        }
+
+        const json = JSON.parse(trimmed);
+        if (!Array.isArray(json.elements)) {
+          throw new Error('Overpass response did not contain an elements array.');
+        }
+        return json.elements;
+      } catch (error) {
+        lastError = error;
+        const message = String(error?.message ?? error);
+        const retryAfterRaw = error?.retryAfter;
+        const retryAfterSeconds = retryAfterRaw && /^\\d+$/.test(retryAfterRaw)
+          ? Number(retryAfterRaw)
+          : 0;
+        const waitMs = Math.min(
+          retryAfterSeconds > 0 ? retryAfterSeconds * 1000 : 2500 * (2 ** attempt),
+          15000
+        );
+        console.warn(`Overpass request failed at ${endpoint}: ${message}`);
+
+        if (endpointAttempt < 2 || endpoint !== ENDPOINTS.at(-1)) {
+          console.log(`Waiting ${Math.ceil(waitMs / 1000)}s before retry/failover...`);
+          await sleep(waitMs);
+        }
+        attempt++;
+      }
     }
   }
-  throw new Error(`Unable to fetch ${label}. Last error: ${lastError?.message ?? 'unknown'}`);
+  throw new Error(`Unable to fetch ${label} after retrying all Overpass mirrors. Last error: ${lastError?.message ?? 'unknown'}. Your previous saved map file has not been overwritten.`);
 }
 
 function insidePolygon(point, polygon) {
