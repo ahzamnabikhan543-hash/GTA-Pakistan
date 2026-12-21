@@ -54,7 +54,7 @@ async function queryOverpass(query, label) {
         lastError = error;
         const message = String(error?.message ?? error);
         const retryAfterRaw = error?.retryAfter;
-        const retryAfterSeconds = retryAfterRaw && /^\\d+$/.test(retryAfterRaw)
+        const retryAfterSeconds = retryAfterRaw && /^\d+$/.test(retryAfterRaw)
           ? Number(retryAfterRaw)
           : 0;
         const waitMs = Math.min(
