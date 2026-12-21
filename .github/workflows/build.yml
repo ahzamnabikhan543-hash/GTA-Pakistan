@@ -16,6 +16,8 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Check map importer syntax
+        run: node --check scripts/import-block17-osm.mjs
       - name: Install dependencies
         run: npm install
       - name: Type-check and build
