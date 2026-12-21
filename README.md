@@ -9,7 +9,7 @@ A browser-first, low-poly 3D open-world game prototype. The target playable area
 - First-person and third-person camera toggle (`V`)
 - Mouse-look with pointer lock
 - A greybox street preview that works before map data is imported
-- OpenStreetMap import pipeline for the Block 17 neighbourhood boundary, roads, building footprints and named map points
+- OpenStreetMap import pipeline for the Block 17 neighbourhood boundary, buffered roads, building footprints, building nodes and named map points
 - Low-poly rendering intended for laptops around Intel HD Graphics 520 / 8 GB RAM
 
 The motorcycle in the greybox is scenery only. Vehicle driving, multiplayer, bank missions, wanted levels, detailed NPC simulation and character progression are later milestones.
@@ -64,7 +64,7 @@ The game uses the OpenStreetMap neighbourhood feature **way 393928540** as the c
 
 Public mapping references identify Naveed Bungalows and Cottages in Block 17 and list Naveed Cottages Street / B-69 as a local address reference. The importer tries to use a mapped feature named Naveed as the starting point; otherwise it uses the Naveed plus-code reference if it falls inside the imported boundary, then falls back to the boundary centre.
 
-**The imported map is a geographic base, not a finished photorealistic reconstruction.** OSM building polygons are currently rendered as simplified low-poly building masses; heights and road widths may be estimated where tags are absent. Potholes, political banners, individual house façades, shop signs, underpass details and other street-level objects need manual mapping and inspection. No potholes are claimed to be complete at this stage.
+**The imported map is a geographic base, not a finished photorealistic reconstruction.** OSM building polygons and tagged building points are rendered as simplified low-poly building masses. Where OSM has no footprint, the game generates a capped set of placeholder low-rise houses beside mapped residential/service streets; these are visual infill, not verified building footprints. Heights and road widths may be estimated where tags are absent. Potholes, political banners, individual house façades, shop signs, underpass details and other street-level objects need manual mapping and inspection. No potholes are claimed to be complete at this stage.
 
 Useful map references:
 - OpenStreetMap Block 17 neighbourhood: https://www.openstreetmap.org/way/393928540
