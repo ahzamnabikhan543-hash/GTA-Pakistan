@@ -228,7 +228,7 @@ function addResidentialStreetFrontage(
   existingCenters: Vector3[]
 ): number {
   let created = 0;
-  const maxGenerated = 150;
+  const maxGenerated = 90;
   const spacing = 17;
   for (const feature of features) {
     if (created >= maxGenerated || feature.properties.kind !== 'road') continue;
