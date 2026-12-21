@@ -1,6 +1,7 @@
 import {
   AbstractMesh,
   Color3,
+  Mesh,
   MeshBuilder,
   Scene,
   StandardMaterial,
@@ -97,7 +98,7 @@ function createRoad(
 
   const road = MeshBuilder.CreateRibbon(
     'osm-road-' + index,
-    { pathArray: [left, right], sideOrientation: MeshBuilder.Mesh ? 2 : 2 },
+    { pathArray: [left, right], sideOrientation: Mesh.DOUBLESIDE },
     scene
   );
   road.material = roadMaterials[highway] ?? roadMaterials.residential;
