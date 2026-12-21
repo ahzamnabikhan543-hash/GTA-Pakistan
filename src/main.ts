@@ -4,7 +4,7 @@ import {
   UniversalCamera, Vector3
 } from '@babylonjs/core';
 import './style.css';
-import { loadBlock17World } from './block17-world';
+import { loadBlock17World, type GameWorldBounds } from './block17-world';
 
 type CameraMode = 'third' | 'first';
 const $ = <T extends HTMLElement>(selector: string) => document.querySelector<T>(selector);
@@ -99,7 +99,7 @@ potholes.forEach(([x,z,sx,sz],i)=>{
 });
 
 const signMats=[sign('GENERAL STORE','#16563b'),sign('CHAI HOTEL','#78421e'),sign('MOBILE ZONE','#24495a'),sign('TAILOR','#6c2b2b'),sign('PHARMACY','#1d6448'),sign('AUTO PARTS','#4f5141')];
-const obstacles:{minX:number;maxX:number;minZ:number;maxZ:number}[]=[];
+
 function building(x:number,z:number,w:number,d:number,h:number,i:number){
   box('building-'+i,new Vector3(x,h/2,z),new Vector3(w,h,d),m.wall[i%3]);
   box('roof-'+i,new Vector3(x,h+.22,z),new Vector3(w+.25,.44,d+.25),m.roof);
@@ -108,7 +108,7 @@ function building(x:number,z:number,w:number,d:number,h:number,i:number){
   s.position.set(front,2.8,z); s.rotation.y=x<0?Math.PI/2:-Math.PI/2; s.material=signMats[i%signMats.length];
   for(let j=0;j<2;j++) box('window-'+i+'-'+j,new Vector3(front,1.4,z-1+j*2),new Vector3(.07,.95,1.2),m.glass);
   box('door-'+i,new Vector3(front,1.05,z+2.3),new Vector3(.09,2,.9),m.door);
-  obstacles.push({minX:x-w/2-.7,maxX:x+w/2+.7,minZ:z-d/2-.7,maxZ:z+d/2+.7});
+
 }
 const buildings=[[-15,-39,10,12,5.7],[-15,-18,9,13,6.4],[-15,5,11,12,5.2],[-15,28,10,13,6],[-15,48,9,10,5.4],[15,-39,10,12,5.4],[15,-18,11,13,6.2],[15,5,9,12,5.7],[15,28,10,13,6.4],[15,48,9,10,5.3],[-37,-15,12,10,5.3],[-37,15,12,10,6.2],[37,-15,12,10,5.7],[37,15,12,10,5.5]];
 buildings.forEach((b,i)=>building(b[0],b[1],b[2],b[3],b[4],i));
@@ -164,8 +164,8 @@ const first=new UniversalCamera('first-camera',player.position.add(new Vector3(0
 first.inputs.clear(); first.minZ=.08;
 let mode:CameraMode='third', yaw=0, pitch=0, started=false, locked=false, jumping=false, vy=0, walkClock=0;
 const keys=new Set<string>();
-const radius=.55;
-const collides=(x:number,z:number)=>Math.abs(x)>47||Math.abs(z)>55||obstacles.some(o=>x+radius>o.minX&&x-radius<o.maxX&&z+radius>o.minZ&&z-radius<o.maxZ);
+let worldBounds: GameWorldBounds | null = null;
+const collides=(x:number,z:number)=>worldBounds !== null && (x < worldBounds.minX || x > worldBounds.maxX || z < worldBounds.minZ || z > worldBounds.maxZ);
 function syncCamera(){
   first.position.copyFrom(player.position.add(new Vector3(0,1.62,0)));
   first.rotation.set(pitch,yaw,0);
@@ -204,11 +204,42 @@ function update(dt:number){
 function captureMouse(){if(started)canvas.requestPointerLock?.();}
 startButton.addEventListener('click',()=>{started=true;overlay.style.display='none';canvas.focus();captureMouse();});
 cameraButton.addEventListener('click',()=>{toggleCamera();canvas.focus();});
+canvas.tabIndex = 0;
+let dragging = false;
+let lastPointerX = 0;
+let lastPointerY = 0;
+function rotateView(dx: number, dy: number) {
+  yaw += dx * .0028;
+  pitch = Math.max(-.62, Math.min(.62, pitch - dy * .0022));
+  syncCamera();
+}
 canvas.addEventListener('click',()=>{if(started&&!locked)captureMouse();});
+canvas.addEventListener('pointerdown',e=>{
+  if(!started || locked || e.button !== 0) return;
+  dragging = true;
+  lastPointerX = e.clientX;
+  lastPointerY = e.clientY;
+  canvas.setPointerCapture?.(e.pointerId);
+});
+canvas.addEventListener('pointermove',e=>{
+  if(!started || locked || !dragging) return;
+  const dx = e.clientX - lastPointerX;
+  const dy = e.clientY - lastPointerY;
+  lastPointerX = e.clientX;
+  lastPointerY = e.clientY;
+  rotateView(dx,dy);
+});
+canvas.addEventListener('pointerup',()=>{dragging=false;});
+canvas.addEventListener('pointercancel',()=>{dragging=false;});
+canvas.addEventListener('contextmenu',e=>e.preventDefault());
 document.addEventListener('pointerlockchange',()=>{locked=document.pointerLockElement===canvas;});
-document.addEventListener('mousemove',e=>{if(!locked||!started)return;yaw+=e.movementX*.0024;pitch=Math.max(-.52,Math.min(.52,pitch-e.movementY*.0018));syncCamera();});
-document.addEventListener('keydown',e=>{if(['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code))e.preventDefault();keys.add(e.code);if(e.code==='KeyV'&&!e.repeat&&started)toggleCamera();});
-document.addEventListener('keyup',e=>keys.delete(e.code));
+document.addEventListener('mousemove',e=>{if(!locked||!started)return;rotateView(e.movementX,e.movementY);});
+window.addEventListener('keydown',e=>{
+  if(['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code)) e.preventDefault();
+  if(started) keys.add(e.code);
+  if(e.code==='KeyV'&&!e.repeat&&started) toggleCamera();
+}, {capture:true});
+window.addEventListener('keyup',e=>keys.delete(e.code), {capture:true});
 window.addEventListener('blur',()=>keys.clear());
 window.addEventListener('resize',()=>engine.resize());
 setMode();
@@ -218,6 +249,7 @@ const mapAttribution = document.querySelector<HTMLElement>('#map-attribution');
 loadBlock17World(scene, player, worldPlaceholderMeshes).then(result => {
   if (mapStatus) mapStatus.textContent = result.message;
   if (result.loaded) {
+    worldBounds = result.bounds ?? null;
     if (mapAttribution) mapAttribution.textContent = '© OpenStreetMap contributors · ODbL 1.0';
     syncCamera();
     console.info(result.message);
