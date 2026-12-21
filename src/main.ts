@@ -70,7 +70,7 @@ function flat(name:string,x:number,z:number,w:number,d:number,y:number,material:
 }
 function sign(label:string,color:string){
   const tex=new DynamicTexture('sign-'+label,{width:512,height:128},scene,false);
-  const ctx=tex.getContext(); ctx.fillStyle=color; ctx.fillRect(0,0,512,128);
+  const ctx=tex.getContext() as unknown as CanvasRenderingContext2D; ctx.fillStyle=color; ctx.fillRect(0,0,512,128);
   ctx.fillStyle='#f4f0df'; ctx.font='bold 48px Arial'; ctx.textAlign='center'; ctx.textBaseline='middle';
   ctx.fillText(label,256,66,480); tex.update(false);
   const material=new StandardMaterial('sign-'+label,scene); material.diffuseTexture=tex; material.specularColor=Color3.Black(); return material;
