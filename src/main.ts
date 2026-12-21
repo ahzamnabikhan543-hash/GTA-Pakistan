@@ -4,6 +4,7 @@ import {
   UniversalCamera, Vector3
 } from '@babylonjs/core';
 import './style.css';
+import { loadBlock17World } from './block17-world';
 
 type CameraMode = 'third' | 'first';
 const $ = <T extends HTMLElement>(selector: string) => document.querySelector<T>(selector);
@@ -76,6 +77,8 @@ function sign(label:string,color:string){
   const material=new StandardMaterial('sign-'+label,scene); material.diffuseTexture=tex; material.specularColor=Color3.Black(); return material;
 }
 
+const worldMeshStart = scene.meshes.length;
+
 // Greybox street. Positions are illustrative and are not a surveyed Block 17 map.
 flat('ground',0,0,150,150,-.16,m.ground);
 flat('main-road',0,0,13,112,-.08,m.road);
@@ -140,6 +143,8 @@ for(const z of [-.85,.85]){
 box('bike-tank',new Vector3(0,.95,0),new Vector3(.42,.43,.85),m.red,bike);
 box('bike-seat',new Vector3(0,1.12,-.45),new Vector3(.34,.16,.7),m.tyre,bike);
 box('bike-handlebar',new Vector3(0,1.25,.83),new Vector3(1,.08,.08),m.tyre,bike);
+
+const worldPlaceholderMeshes = scene.meshes.slice(worldMeshStart);
 
 // Placeholder controllable character.
 const player=new TransformNode('player',scene); player.position.set(0,0,3);
@@ -207,6 +212,20 @@ document.addEventListener('keyup',e=>keys.delete(e.code));
 window.addEventListener('blur',()=>keys.clear());
 window.addEventListener('resize',()=>engine.resize());
 setMode();
+
+const mapStatus = document.querySelector<HTMLElement>('#map-status');
+loadBlock17World(scene, player, worldPlaceholderMeshes).then(result => {
+  if (mapStatus) mapStatus.textContent = result.message;
+  if (result.loaded) {
+    syncCamera();
+    console.info(result.message);
+  } else {
+    console.info(result.message);
+  }
+}).catch(error => {
+  if (mapStatus) mapStatus.textContent = 'Block 17 map import failed; greybox remains active.';
+  console.error('Block 17 map load failed:', error);
+});
 
 const frameMs=1000/30;let last=performance.now(),lastFps=0;
 engine.runRenderLoop(()=>{
