@@ -214,9 +214,11 @@ window.addEventListener('resize',()=>engine.resize());
 setMode();
 
 const mapStatus = document.querySelector<HTMLElement>('#map-status');
+const mapAttribution = document.querySelector<HTMLElement>('#map-attribution');
 loadBlock17World(scene, player, worldPlaceholderMeshes).then(result => {
   if (mapStatus) mapStatus.textContent = result.message;
   if (result.loaded) {
+    if (mapAttribution) mapAttribution.textContent = '© OpenStreetMap contributors · ODbL 1.0';
     syncCamera();
     console.info(result.message);
   } else {
