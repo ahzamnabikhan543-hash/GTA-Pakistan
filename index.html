@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#101820" />
+    <meta name="description" content="GTA Pakistan — Block 17 browser game prototype." />
+    <title>GTA Pakistan | Block 17</title>
+  </head>
+  <body>
+    <main id="game-shell">
+      <canvas id="game-canvas" aria-label="GTA Pakistan 3D game area"></canvas>
+      <header class="topbar">
+        <div class="brand"><span class="brand-mark">17</span><div><strong>GTA PAKISTAN</strong><small>BLOCK 17 · GULISTAN-E-JOHAR</small></div></div>
+        <div class="status-group"><span class="status-pill"><i></i> PROTOTYPE 0.1</span><span class="status-pill" id="fps-counter">FPS: --</span></div>
+      </header>
+      <section class="mission-card"><span class="eyebrow">CURRENT OBJECTIVE</span><strong>Explore your neighbourhood</strong><span>Walk around the test street and try both camera views.</span></section>
+      <div class="crosshair" id="crosshair"></div>
+      <footer class="bottom-panel">
+        <div class="control-hints">
+          <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Move</span>
+          <span><kbd>SHIFT</kbd> Run</span><span><kbd>SPACE</kbd> Jump</span>
+          <span><kbd>V</kbd> Camera</span><span><kbd>ESC</kbd> Release mouse</span>
+        </div>
+        <button id="camera-toggle" type="button">Switch camera <kbd>V</kbd></button>
+      </footer>
+      <section class="start-overlay" id="start-overlay">
+        <div class="start-card">
+          <span class="start-kicker">KARACHI · PAKISTAN</span>
+          <h1>Welcome to<br><em>Block 17.</em></h1>
+          <p>This is the first playable environment test. Click below, then use WASD to explore.</p>
+          <button id="start-button" type="button">Enter the neighbourhood</button>
+          <small>Low-detail prototype · Best tested in Chrome or Edge.</small>
+        </div>
+      </section>
+      <div class="error-message" id="error-message" hidden></div>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
