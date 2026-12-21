@@ -53,7 +53,7 @@ function insidePolygon(point, polygon) {
 // Recover this short Open Location Code near the known Block 17 reference.
 // This is only used as a spawn fallback; a mapped Naveed feature takes priority.
 function decodeNaveedPlusCode() {
-  const alphabet = '23456789CFGHJMPQRVWXY';
+  const alphabet = '23456789CFGHJMPQRVWX';
   const full = '7JP9W469WQ8';
   const pairRes = [20, 1, 0.05, 0.0025, 0.000125];
   let lat = -90, lon = -180;
