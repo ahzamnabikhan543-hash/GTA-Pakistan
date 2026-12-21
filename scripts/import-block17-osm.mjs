@@ -2,7 +2,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 
 const BLOCK_WAY_ID = 393928540;
-const SHORT_PLUS_CODE = 'W469+WQ8';
+const SHORT_PLUS_CODE = 'W46C+W46';
 const REFERENCE = { lat: 24.9093, lon: 67.11973 };
 const OUTPUT = resolve('public/data/block17.geojson');
 const ENDPOINTS = [
@@ -54,7 +54,7 @@ function insidePolygon(point, polygon) {
 // This is only used as a spawn fallback; a mapped Naveed feature takes priority.
 function decodeNaveedPlusCode() {
   const alphabet = '23456789CFGHJMPQRVWX';
-  const full = '7JP9W469WQ8';
+  const full = '7JP9W46CW46';
   const pairRes = [20, 1, 0.05, 0.0025, 0.000125];
   let lat = -90, lon = -180;
   for (let i = 0; i < 5; i++) {
@@ -80,16 +80,25 @@ if (!boundaryWay?.geometry || boundaryWay.geometry.length < 4) {
 const ring = boundaryWay.geometry.map(point => [point.lon, point.lat]);
 if (ring[0][0] !== ring.at(-1)[0] || ring[0][1] !== ring.at(-1)[1]) ring.push([...ring[0]]);
 
-const polygonText = boundaryWay.geometry.map(point => `${point.lat} ${point.lon}`).join(' ');
+const allLons = ring.map(point => point[0]);
+const allLats = ring.map(point => point[1]);
+// Include a modest surrounding buffer so the Naveed Cottages priority area is
+// included even though the current OSM neighbourhood polygon is drawn too tightly.
+const south = Math.min(...allLats) - 0.0015;
+const west = Math.min(...allLons) - 0.0015;
+const north = Math.max(...allLats) + 0.0015;
+const east = Math.max(...allLons) + 0.0015;
+const bbox = `${south},${west},${north},${east}`;
 const detailQuery = `[out:json][timeout:120];
 (
-  way(poly:"${polygonText}")[highway];
-  way(poly:"${polygonText}")[building];
-  way(poly:"${polygonText}")[name];
-  node(poly:"${polygonText}")[name];
-  node(poly:"${polygonText}")[amenity];
-  node(poly:"${polygonText}")[shop];
-  node(poly:"${polygonText}")[highway];
+  way(${bbox})[highway];
+  way(${bbox})[building];
+  way(${bbox})[name];
+  node(${bbox})[building];
+  node(${bbox})[name];
+  node(${bbox})[amenity];
+  node(${bbox})[shop];
+  node(${bbox})[highway];
 );
 out body geom;`;
 const elements = await queryOverpass(detailQuery, 'Block 17 roads, buildings and named places');
@@ -154,14 +163,7 @@ if (naveed?.type === 'node') {
     source: 'OpenStreetMap feature: ' + naveed.tags.name
   };
 }
-if (!insidePolygon([spawn.lon, spawn.lat], ring)) {
-  const openRing = ring.slice(0, -1);
-  spawn = {
-    lat: openRing.reduce((sum, p) => sum + p[1], 0) / openRing.length,
-    lon: openRing.reduce((sum, p) => sum + p[0], 0) / openRing.length,
-    source: 'Block 17 boundary fallback; Naveed plus-code was outside mapped polygon'
-  };
-}
+// Keep the Naveed Cottages reference even when it falls just outside the current OSM boundary polygon.
 
 const output = {
   type: 'FeatureCollection',
