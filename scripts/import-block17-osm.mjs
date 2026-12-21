@@ -1,0 +1,190 @@
+import { mkdir, writeFile } from 'node:fs/promises';
+import { dirname, resolve } from 'node:path';
+
+const BLOCK_WAY_ID = 393928540;
+const SHORT_PLUS_CODE = 'W469+WQ8';
+const REFERENCE = { lat: 24.9093, lon: 67.11973 };
+const OUTPUT = resolve('public/data/block17.geojson');
+const ENDPOINTS = [
+  'https://overpass-api.de/api/interpreter',
+  'https://overpass.kumi.systems/api/interpreter'
+];
+
+async function queryOverpass(query, label) {
+  let lastError;
+  for (const endpoint of ENDPOINTS) {
+    try {
+      console.log(`Fetching ${label} from ${endpoint}...`);
+      const response = await fetch(endpoint, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/x-www-form-urlencoded;charset=UTF-8',
+          'user-agent': 'GTA-Pakistan-Block17/0.1 (educational game map importer)'
+        },
+        body: new URLSearchParams({ data: query }),
+        signal: AbortSignal.timeout(120000)
+      });
+      const body = await response.text();
+      if (!response.ok) throw new Error(`HTTP ${response.status}: ${body.slice(0, 300)}`);
+      const json = JSON.parse(body);
+      if (!Array.isArray(json.elements)) throw new Error('Overpass response did not contain elements.');
+      return json.elements;
+    } catch (error) {
+      lastError = error;
+      console.warn(`Could not use ${endpoint}: ${error.message}`);
+    }
+  }
+  throw new Error(`Unable to fetch ${label}. Last error: ${lastError?.message ?? 'unknown'}`);
+}
+
+function insidePolygon(point, polygon) {
+  const [x, y] = point;
+  let inside = false;
+  for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+    const [xi, yi] = polygon[i];
+    const [xj, yj] = polygon[j];
+    const intersects = ((yi > y) !== (yj > y)) &&
+      (x < ((xj - xi) * (y - yi)) / ((yj - yi) || 1e-12) + xi);
+    if (intersects) inside = !inside;
+  }
+  return inside;
+}
+
+// Recover this short Open Location Code near the known Block 17 reference.
+// This is only used as a spawn fallback; a mapped Naveed feature takes priority.
+function decodeNaveedPlusCode() {
+  const alphabet = '23456789CFGHJMPQRVWXY';
+  const full = '7JP9W469WQ8';
+  const pairRes = [20, 1, 0.05, 0.0025, 0.000125];
+  let lat = -90, lon = -180;
+  for (let i = 0; i < 5; i++) {
+    lat += alphabet.indexOf(full[i * 2]) * pairRes[i];
+    lon += alphabet.indexOf(full[i * 2 + 1]) * pairRes[i];
+  }
+  let latRes = pairRes[4], lonRes = pairRes[4];
+  for (const ch of full.slice(10)) {
+    const index = alphabet.indexOf(ch);
+    latRes /= 5; lonRes /= 4;
+    lat += Math.floor(index / 4) * latRes;
+    lon += (index % 4) * lonRes;
+  }
+  return { lat: lat + latRes / 2, lon: lon + lonRes / 2, source: SHORT_PLUS_CODE };
+}
+
+const boundaryQuery = `[out:json][timeout:60];way(${BLOCK_WAY_ID});out geom;`;
+const boundaryElements = await queryOverpass(boundaryQuery, 'Block 17 neighbourhood boundary');
+const boundaryWay = boundaryElements.find(element => element.type === 'way' && element.id === BLOCK_WAY_ID);
+if (!boundaryWay?.geometry || boundaryWay.geometry.length < 4) {
+  throw new Error(`OSM way ${BLOCK_WAY_ID} returned no closed boundary geometry.`);
+}
+const ring = boundaryWay.geometry.map(point => [point.lon, point.lat]);
+if (ring[0][0] !== ring.at(-1)[0] || ring[0][1] !== ring.at(-1)[1]) ring.push([...ring[0]]);
+
+const polygonText = boundaryWay.geometry.map(point => `${point.lat} ${point.lon}`).join(' ');
+const detailQuery = `[out:json][timeout:120];
+(
+  way(poly:"${polygonText}")[highway];
+  way(poly:"${polygonText}")[building];
+  way(poly:"${polygonText}")[name];
+  node(poly:"${polygonText}")[name];
+  node(poly:"${polygonText}")[amenity];
+  node(poly:"${polygonText}")[shop];
+  node(poly:"${polygonText}")[highway];
+);
+out body geom;`;
+const elements = await queryOverpass(detailQuery, 'Block 17 roads, buildings and named places');
+
+const features = [{
+  type: 'Feature',
+  properties: { kind: 'block-boundary', name: 'Gulistan-e-Johar Block 17', osm_way_id: BLOCK_WAY_ID },
+  geometry: { type: 'Polygon', coordinates: [ring] }
+}];
+
+for (const element of elements) {
+  const tags = element.tags ?? {};
+  const properties = { ...tags, osm_type: element.type, osm_id: element.id };
+  if (element.type === 'node' && Number.isFinite(element.lat) && Number.isFinite(element.lon)) {
+    features.push({
+      type: 'Feature',
+      properties,
+      geometry: { type: 'Point', coordinates: [element.lon, element.lat] }
+    });
+    continue;
+  }
+  if (element.type !== 'way' || !Array.isArray(element.geometry) || element.geometry.length < 2) continue;
+  const coordinates = element.geometry.map(point => [point.lon, point.lat]);
+  const closed = coordinates.length >= 4 &&
+    coordinates[0][0] === coordinates.at(-1)[0] &&
+    coordinates[0][1] === coordinates.at(-1)[1];
+  const isBuilding = Boolean(tags.building) && closed;
+  const isNamedArea = Boolean(tags.name) && closed && !tags.highway;
+  if (isBuilding || isNamedArea) {
+    features.push({
+      type: 'Feature',
+      properties: { ...properties, kind: isBuilding ? 'building' : 'named-area' },
+      geometry: { type: 'Polygon', coordinates: [coordinates] }
+    });
+  } else if (tags.highway) {
+    features.push({
+      type: 'Feature',
+      properties: { ...properties, kind: 'road' },
+      geometry: { type: 'LineString', coordinates }
+    });
+  } else if (tags.name) {
+    features.push({
+      type: 'Feature',
+      properties: { ...properties, kind: 'named-line' },
+      geometry: { type: 'LineString', coordinates }
+    });
+  }
+}
+
+const naveed = elements.find(element =>
+  /naveed/i.test(element.tags?.name ?? '') &&
+  (Number.isFinite(element.lat) || Array.isArray(element.geometry))
+);
+let spawn = decodeNaveedPlusCode();
+if (naveed?.type === 'node') {
+  spawn = { lat: naveed.lat, lon: naveed.lon, source: 'OpenStreetMap feature: ' + naveed.tags.name };
+} else if (naveed?.geometry?.length) {
+  const points = naveed.geometry;
+  spawn = {
+    lat: points.reduce((sum, p) => sum + p.lat, 0) / points.length,
+    lon: points.reduce((sum, p) => sum + p.lon, 0) / points.length,
+    source: 'OpenStreetMap feature: ' + naveed.tags.name
+  };
+}
+if (!insidePolygon([spawn.lon, spawn.lat], ring)) {
+  const openRing = ring.slice(0, -1);
+  spawn = {
+    lat: openRing.reduce((sum, p) => sum + p[1], 0) / openRing.length,
+    lon: openRing.reduce((sum, p) => sum + p[0], 0) / openRing.length,
+    source: 'Block 17 boundary fallback; Naveed plus-code was outside mapped polygon'
+  };
+}
+
+const output = {
+  type: 'FeatureCollection',
+  metadata: {
+    area: 'Gulistan-e-Johar Block 17, Karachi, Pakistan',
+    boundary: { source: 'OpenStreetMap', type: 'way', id: BLOCK_WAY_ID },
+    attribution: '© OpenStreetMap contributors',
+    license: 'Open Database Licence (ODbL) 1.0',
+    generatedAt: new Date().toISOString(),
+    featureCounts: {
+      roads: features.filter(feature => feature.properties.kind === 'road').length,
+      buildings: features.filter(feature => feature.properties.kind === 'building').length,
+      points: features.filter(feature => feature.geometry.type === 'Point').length
+    },
+    naveedReference: SHORT_PLUS_CODE,
+    spawn
+  },
+  features
+};
+
+await mkdir(dirname(OUTPUT), { recursive: true });
+await writeFile(OUTPUT, JSON.stringify(output));
+console.log('Block 17 map data saved to ' + OUTPUT);
+console.log(output.metadata.featureCounts);
+console.log('Spawn source: ' + spawn.source);
+console.log('OSM attribution: ' + output.metadata.attribution + ' · ' + output.metadata.license);
